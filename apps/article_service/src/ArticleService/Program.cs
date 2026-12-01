@@ -9,6 +9,11 @@ using RabbitMQ.Client;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Shared location list (apps/shared/locations.json), copied next to the dll by the csproj.
+// Resolved from the output folder, not the content root, so it works with both `dotnet run` and in the container.
+builder.Configuration.AddJsonFile(
+    Path.Combine(AppContext.BaseDirectory, "locations.json"), optional: false, reloadOnChange: true);
+
 // Set password for Article Database
 if (builder.Environment.IsProduction())
 {

@@ -27,7 +27,7 @@ else
     builder.Configuration["POSTGRES_DB_PWD"] = "Postgres1234";
 }
 
-//builder.AddObservability();
+builder.AddObservability();
 builder.Services.AddLogging();
 builder.Services.AddControllers();
 builder.Services.AddScoped<IDraftRepository, DraftRepository>();

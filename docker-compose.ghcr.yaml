@@ -1,0 +1,37 @@
+# Override for docker-compose.dev.yaml: run dev on the exact images the pipeline built and
+# deployed, pulled from GHCR, instead of building locally (R-24, spm 12).
+#
+#   IMAGE_TAG=<commit sha> docker compose -f docker-compose.dev.yaml -f docker-compose.ghcr.yaml up -d
+#
+# Same images as prod - only the configuration and the orchestrator (Compose vs Swarm) differ.
+# Compare `docker image inspect --format '{{index .RepoDigests 0}}'` with the digest the deploy
+# job logged (demo/spm12-digests.sh). RepoDigests, not Id: Id is the local config hash.
+
+x-ghcr: &ghcr
+  pull_policy: always
+
+services:
+  articleservice:
+    <<: *ghcr
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/article_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}
+  profanityservice:
+    <<: *ghcr
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/profanity_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}
+  commentservice:
+    <<: *ghcr
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/comment_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}
+  draftservice:
+    <<: *ghcr
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/draft_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}
+  publishservice:
+    <<: *ghcr
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/publish_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}
+  newsletter-service:
+    <<: *ghcr
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/newsletter_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}
+  journalist-web:
+    <<: *ghcr
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/journalist-web_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}
+  reader-web:
+    <<: *ghcr
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/reader-web_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}

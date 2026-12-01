@@ -375,3 +375,7 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Load test working files (demo/spm1-*.sh). Only docs/demo/spm1/results.md is kept.
+loadtest/out/
+loadtest/results/

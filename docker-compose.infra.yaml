@@ -1,0 +1,118 @@
+# Prod infrastructure: databases, caches and the message broker (R-03, D7).
+#
+# Deployed as part of the same Swarm stack as the apps, but first and on its own, so the
+# migrations can run against the databases before any app starts:
+#
+#   docker stack deploy -c docker-compose.infra.yaml happyheadlines
+#   deploy/migrate.sh
+#   IMAGE_TAG=<sha> docker stack deploy -c docker-compose.infra.yaml -c docker-compose.yaml happyheadlines
+#
+# No published ports: the data services are only reachable on the overlay network.
+# Passwords in plain text are a known problem (see docs/demo-branch-kravspecifikation.md, spm 12).
+
+x-postgres-article: &postgres-article
+  image: postgres:18-trixie
+  environment:
+    POSTGRES_DB: articles
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: Postgres1234
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U postgres -d articles"]
+    interval: 5s
+    timeout: 3s
+    retries: 10
+
+services:
+
+# ──────────────────────────────────────────────────────────────────────────────
+#        Articles - one shard per region
+# ──────────────────────────────────────────────────────────────────────────────
+
+  articledb-eu: *postgres-article
+  articledb-na: *postgres-article
+  articledb-sa: *postgres-article
+  articledb-au: *postgres-article
+  articledb-as: *postgres-article
+  articledb-an: *postgres-article
+  articledb-af: *postgres-article
+  articledb-global: *postgres-article
+
+  # ArticleCache - articles from the last 14 days, refilled every hour (docs/Caching.md).
+  # Shared by all ArticleService replicas. No persistence: the next refresh fills it again.
+  article-cache:
+    image: redis:8.8.3-alpine
+    command: redis-server --save "" --appendonly no
+
+# ──────────────────────────────────────────────────────────────────────────────
+#        Comments and profanity (initialised by initdb scripts, not Flyway)
+# ──────────────────────────────────────────────────────────────────────────────
+
+  commentdb:
+    image: postgres:18-trixie
+    environment:
+      POSTGRES_DB: comments
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Postgres1234
+    volumes:
+      - ./database/init/comment/comment_baseline.sql:/docker-entrypoint-initdb.d/01_comment_baseline.sql:ro
+      - ./database/queries/comment/seed_comments.sql:/docker-entrypoint-initdb.d/02_seed_comments.sql:ro
+
+  # CommentCache - filled on miss, LRU over the 30 most recently read articles (docs/Caching.md).
+  comment-cache:
+    image: redis:8.8.3-alpine
+    command: redis-server --save "" --appendonly no
+
+  profanitydb:
+    image: postgres:18-trixie
+    environment:
+      POSTGRES_DB: profanity
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Postgres1234
+    volumes:
+      - ./database/init/profanity/profanity_baseline.sql:/docker-entrypoint-initdb.d/01_profanity_baseline.sql:ro
+      - ./database/queries/profanity/seed_banned_words.sql:/docker-entrypoint-initdb.d/02_seed_banned_words.sql:ro
+
+# ──────────────────────────────────────────────────────────────────────────────
+#        Drafts
+# ──────────────────────────────────────────────────────────────────────────────
+
+  draftdb:
+    image: postgres:18-trixie
+    environment:
+      POSTGRES_DB: drafts
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Postgres1234
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d drafts"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+# ──────────────────────────────────────────────────────────────────────────────
+#        Message broker
+# ──────────────────────────────────────────────────────────────────────────────
+
+  # PublishService publishes published articles here; ArticleService consumes them.
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    healthcheck:
+      test: rabbitmq-diagnostics check_port_connectivity
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+
+# =============================================================================
+#        Networks
+# =============================================================================
+
+# Fixed name (instead of <stack>_default) so deploy/migrate.sh and monitoring/ can join it.
+# attachable: lets plain `docker run` containers (Flyway, the health table) join the overlay.
+# Declared the same way in docker-compose.yaml.
+networks:
+  default:
+    name: happyheadlines-prod
+    driver: overlay
+    attachable: true

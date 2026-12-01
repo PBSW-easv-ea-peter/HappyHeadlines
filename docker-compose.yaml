@@ -1,12 +1,42 @@
-## Structirizr inde i 'C4 diagram*' anvender port 8089
-# Own project name so prod never shares containers/DB volumes with docker-compose.dev.yaml
-name: happyheadlines-prod
+# Prod apps as a Swarm stack (R-03). Infrastructure lives in docker-compose.infra.yaml and is
+# deployed first, then the migrations run (deploy/migrate.sh, D7), then both files together:
+#
+#   IMAGE_TAG=<sha> docker stack deploy -c docker-compose.infra.yaml -c docker-compose.yaml happyheadlines
+#
+# Compared with docker-compose.dev.yaml the differences are on purpose and only these:
+#   - images come from GHCR, tagged with the commit SHA, instead of being built locally
+#   - ASPNETCORE_ENVIRONMENT=Production, so all config is set here as environment variables
+#   - Swarm orchestration: replicas, rolling updates with automatic rollback, restart policy
+#   - no migrate services and no depends_on: Swarm ignores depends_on and restarts containers
+#     that exit, so migrations run as a pipeline step instead
+# Passwords in plain text are a known problem (spm 12).
 
-x-flyway-article-env: &flyway-article-env
-  FLYWAY_USER: postgres
-  FLYWAY_PASSWORD: Postgres1234
-  FLYWAY_LOCATIONS: filesystem:/flyway/sql
-  FLYWAY_CONNECT_RETRIES: "10"
+# Rolling update one task at a time. start-first: the new task must be healthy (container
+# HEALTHCHECK) before the old one stops. A task that fails, or fails within `monitor` after
+# becoming healthy, makes Swarm roll the service back to the previous spec (spm 6).
+x-deploy: &deploy
+  replicas: 1
+  update_config:
+    parallelism: 1
+    delay: 5s
+    order: start-first
+    failure_action: rollback
+    monitor: 30s
+  rollback_config:
+    parallelism: 1
+    order: stop-first
+  restart_policy:
+    condition: on-failure
+    delay: 5s
+    max_attempts: 5
+
+x-otel: &otel
+  OpenTelemetry__Endpoint: http://otel-collector:4318
+
+x-rabbitmq: &rabbitmq
+  RabbitMQ__HostName: rabbitmq
+  RabbitMQ__UserName: admin
+  RabbitMQ__Password: admin
 
 services:
 
@@ -14,413 +44,155 @@ services:
 #        Articles
 # ──────────────────────────────────────────────────────────────────────────────
 
-  ## Articles from Europe
-  articledb-eu:
-    image: postgres:18-trixie
-    environment:
-      POSTGRES_DB: articles
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: Postgres1234
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d articles"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  articledb-eu-migrate:
-    image: flyway/flyway:10-alpine
-    environment:
-      <<: *flyway-article-env
-      FLYWAY_URL: jdbc:postgresql://articledb-eu:5432/articles
-    volumes:
-      - ./database/migrations/article:/flyway/sql:ro
-    command: migrate
-    depends_on:
-      articledb-eu:
-        condition: service_healthy
-
-  ## Articles from North America
-  articledb-na:
-    image: postgres:18-trixie
-    environment:
-      POSTGRES_DB: articles
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: Postgres1234
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d articles"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  articledb-na-migrate:
-    image: flyway/flyway:10-alpine
-    environment:
-      <<: *flyway-article-env
-      FLYWAY_URL: jdbc:postgresql://articledb-na:5432/articles
-    volumes:
-      - ./database/migrations/article:/flyway/sql:ro
-    command: migrate
-    depends_on:
-      articledb-na:
-        condition: service_healthy
-
-  ## Articles from South America
-  articledb-sa:
-    image: postgres:18-trixie
-    environment:
-      POSTGRES_DB: articles
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: Postgres1234
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d articles"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  articledb-sa-migrate:
-    image: flyway/flyway:10-alpine
-    environment:
-      <<: *flyway-article-env
-      FLYWAY_URL: jdbc:postgresql://articledb-sa:5432/articles
-    volumes:
-      - ./database/migrations/article:/flyway/sql:ro
-    command: migrate
-    depends_on:
-      articledb-sa:
-        condition: service_healthy
-
-  ## Articles from Australia
-  articledb-au:
-    image: postgres:18-trixie
-    environment:
-      POSTGRES_DB: articles
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: Postgres1234
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d articles"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  articledb-au-migrate:
-    image: flyway/flyway:10-alpine
-    environment:
-      <<: *flyway-article-env
-      FLYWAY_URL: jdbc:postgresql://articledb-au:5432/articles
-    volumes:
-      - ./database/migrations/article:/flyway/sql:ro
-    command: migrate
-    depends_on:
-      articledb-au:
-        condition: service_healthy
-
-  ## Articles from Asia
-  articledb-as:
-    image: postgres:18-trixie
-    environment:
-      POSTGRES_DB: articles
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: Postgres1234
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d articles"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  articledb-as-migrate:
-    image: flyway/flyway:10-alpine
-    environment:
-      <<: *flyway-article-env
-      FLYWAY_URL: jdbc:postgresql://articledb-as:5432/articles
-    volumes:
-      - ./database/migrations/article:/flyway/sql:ro
-    command: migrate
-    depends_on:
-      articledb-as:
-        condition: service_healthy
-
-  ## Articles from Antarctica
-  articledb-an:
-    image: postgres:18-trixie
-    environment:
-      POSTGRES_DB: articles
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: Postgres1234
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d articles"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  articledb-an-migrate:
-    image: flyway/flyway:10-alpine
-    environment:
-      <<: *flyway-article-env
-      FLYWAY_URL: jdbc:postgresql://articledb-an:5432/articles
-    volumes:
-      - ./database/migrations/article:/flyway/sql:ro
-    command: migrate
-    depends_on:
-      articledb-an:
-        condition: service_healthy
-
-  ## Articles from Africa
-  articledb-af:
-    image: postgres:18-trixie
-    environment:
-      POSTGRES_DB: articles
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: Postgres1234
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d articles"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  articledb-af-migrate:
-    image: flyway/flyway:10-alpine
-    environment:
-      <<: *flyway-article-env
-      FLYWAY_URL: jdbc:postgresql://articledb-af:5432/articles
-    volumes:
-      - ./database/migrations/article:/flyway/sql:ro
-    command: migrate
-    depends_on:
-      articledb-af:
-        condition: service_healthy
-
-  ## Global articles
-  articledb-global:
-    image: postgres:18-trixie
-    environment:
-      POSTGRES_DB: articles
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: Postgres1234
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d articles"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  articledb-global-migrate:
-    image: flyway/flyway:10-alpine
-    environment:
-      <<: *flyway-article-env
-      FLYWAY_URL: jdbc:postgresql://articledb-global:5432/articles
-    volumes:
-      - ./database/migrations/article:/flyway/sql:ro
-    command: migrate
-    depends_on:
-      articledb-global:
-        condition: service_healthy
-
-  ## Article Service
   articleservice:
-    build:
-      context: ./apps/
-      dockerfile: article_service/Dockerfile
-    image: happyheadlines/article_service
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/article_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}
     environment:
+      <<: [*otel, *rabbitmq]
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8080
+      ArticleShards__EU: Host=articledb-eu;Port=5432;Database=articles;Username=postgres
+      ArticleShards__NA: Host=articledb-na;Port=5432;Database=articles;Username=postgres
+      ArticleShards__SA: Host=articledb-sa;Port=5432;Database=articles;Username=postgres
+      ArticleShards__AU: Host=articledb-au;Port=5432;Database=articles;Username=postgres
+      ArticleShards__AS: Host=articledb-as;Port=5432;Database=articles;Username=postgres
+      ArticleShards__AN: Host=articledb-an;Port=5432;Database=articles;Username=postgres
+      ArticleShards__AF: Host=articledb-af;Port=5432;Database=articles;Username=postgres
+      ArticleShards__GO: Host=articledb-global;Port=5432;Database=articles;Username=postgres
+      POSTGRES_DB_PWD: Postgres1234
+      Cache__RedisConnection: article-cache:6379
+      JournalistWeb__BaseUrl: http://localhost:8000
+      ReaderWeb__BaseUrl: http://localhost:8001
     ports:
       - "8080:8080"
     deploy:
+      <<: *deploy
       replicas: 3
-    # NOTE: this stack is deployed via `docker stack deploy` (Swarm), which ignores
-    # depends_on entirely - this gating is only reliable under plain `docker compose up`
-    # (see docker-compose.dev.yaml). Kept here for documentation/local-testing purposes.
-    depends_on:
-      articledb-eu-migrate:
-        condition: service_completed_successfully
-      articledb-na-migrate:
-        condition: service_completed_successfully
-      articledb-sa-migrate:
-        condition: service_completed_successfully
-      articledb-au-migrate:
-        condition: service_completed_successfully
-      articledb-as-migrate:
-        condition: service_completed_successfully
-      articledb-an-migrate:
-        condition: service_completed_successfully
-      articledb-af-migrate:
-        condition: service_completed_successfully
-      articledb-global-migrate:
-        condition: service_completed_successfully
-      # ArticleQueueConsumer connects once at startup and doesn't retry.
-      rabbitmq:
-        condition: service_healthy
-      article-cache:
-        condition: service_started
-
-  # ArticleCache - articles from the last 14 days, refilled every hour (docs/Caching.md).
-  # Shared by all ArticleService replicas. No persistence: the next refresh fills it again.
-  article-cache:
-    image: redis:8.8.3-alpine
-    command: redis-server --save "" --appendonly no
 
 # ──────────────────────────────────────────────────────────────────────────────
-#        Comments
+#        Comments and profanity
 # ──────────────────────────────────────────────────────────────────────────────
-
-  commentdb:
-    image: postgres:18-trixie
-    environment:
-      POSTGRES_DB: comments
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: Postgres1234
-    volumes:
-      - ./database/init/comment/comment_baseline.sql:/docker-entrypoint-initdb.d/01_comment_baseline.sql:ro
-      - ./database/queries/comment/seed_comments.sql:/docker-entrypoint-initdb.d/02_seed_comments.sql:ro
-
-  # CommentCache - filled on miss, LRU over the 30 most recently read articles (docs/Caching.md).
-  # No persistence: an empty cache after a restart just fills up again.
-  comment-cache:
-    image: redis:8.8.3-alpine
-    command: redis-server --save "" --appendonly no
-
-  profanitydb:
-    image: postgres:18-trixie
-    environment:
-      POSTGRES_DB: profanity
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: Postgres1234
-    volumes:
-      - ./database/init/profanity/profanity_baseline.sql:/docker-entrypoint-initdb.d/01_profanity_baseline.sql:ro
-      - ./database/queries/profanity/seed_banned_words.sql:/docker-entrypoint-initdb.d/02_seed_banned_words.sql:ro
 
   profanityservice:
-    build:
-      context: ./apps/
-      dockerfile: profanity_service/Dockerfile
-    image: happyheadlines/profanity_service
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/profanity_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}
     environment:
+      <<: *otel
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8081
+      ConnectionStrings__ProfanityDatabase: Host=profanitydb;Port=5432;Database=profanity;Username=postgres
+      POSTGRES_DB_PWD: Postgres1234
     ports:
       - "8081:8081"
+    deploy:
+      <<: *deploy
+      replicas: 2
 
   commentservice:
-    build:
-      context: ./apps/
-      dockerfile: comment_service/Dockerfile
-    image: happyheadlines/comment_service
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/comment_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}
     environment:
+      <<: *otel
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8082
+      ConnectionStrings__CommentDatabase: Host=commentdb;Port=5432;Database=comments;Username=postgres
+      # CommentRepository replaces the password with this value (the name is reused from ArticleService)
+      ARTICLE_DB_PWD: Postgres1234
+      ProfanityService__BaseUrl: http://profanityservice:8081
+      Cache__RedisConnection: comment-cache:6379
+      WebApp__BaseUrl: http://localhost:8000
+      ReaderWeb__BaseUrl: http://localhost:8001
     ports:
       - "8082:8082"
+    deploy:
+      <<: *deploy
+      replicas: 2
 
 # ──────────────────────────────────────────────────────────────────────────────
 #        Drafts
 # ──────────────────────────────────────────────────────────────────────────────
 
-  draftdb:
-    image: postgres:18-trixie
-    environment:
-      POSTGRES_DB: drafts
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: Postgres1234
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d drafts"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  draftdb-migrate:
-    image: flyway/flyway:10-alpine
-    environment:
-      FLYWAY_URL: jdbc:postgresql://draftdb:5432/drafts
-      FLYWAY_USER: postgres
-      FLYWAY_PASSWORD: Postgres1234
-      FLYWAY_LOCATIONS: filesystem:/flyway/sql
-      FLYWAY_CONNECT_RETRIES: "10"
-    volumes:
-      - ./database/migrations/draft:/flyway/sql:ro
-    command: migrate
-    depends_on:
-      draftdb:
-        condition: service_healthy
-
   draftservice:
-    build:
-      context: ./apps/
-      dockerfile: draft_service/Dockerfile
-    image: happyheadlines/draft_service
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/draft_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}
     environment:
+      <<: *otel
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8083
+      ConnectionStrings__DraftDatabase: Host=draftdb;Port=5432;Database=drafts;Username=postgres
+      POSTGRES_DB_PWD: Postgres1234
+      ProfanityService__BaseUrl: http://profanityservice:8081
+      WebApp__BaseUrl: http://localhost:8000
     ports:
       - "8083:8083"
-    # NOTE: this stack is deployed via `docker stack deploy` (Swarm), which ignores
-    # depends_on entirely - this gating is only reliable under plain `docker compose up`
-    # (see docker-compose.dev.yaml). Kept here for documentation/local-testing purposes.
-    depends_on:
-      draftdb-migrate:
-        condition: service_completed_successfully
+    deploy:
+      <<: *deploy
+      replicas: 2
 
 # ──────────────────────────────────────────────────────────────────────────────
 #        Publishing
 # ──────────────────────────────────────────────────────────────────────────────
 
   publishservice:
-    build:
-      context: ./apps/
-      dockerfile: publish_service/Dockerfile
-    image: happyheadlines/publish_service
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/publish_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}
     environment:
+      <<: [*otel, *rabbitmq]
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8084
+      DraftService__BaseUrl: http://draftservice:8083
+      ProfanityService__BaseUrl: http://profanityservice:8081
+      WebApp__BaseUrl: http://localhost:8000
     ports:
       - "8084:8084"
-    # NOTE: ignored by `docker stack deploy` (Swarm) - see draftservice above.
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
+    deploy:
+      <<: *deploy
+      # One instance only (D1): the sync/async flag is held in memory, so with more replicas
+      # a switch would only reach the one replica that handled the admin request.
+      replicas: 1
 
 # ──────────────────────────────────────────────────────────────────────────────
-#        Message Brokers
+#        Newsletter
 # ──────────────────────────────────────────────────────────────────────────────
 
-  # PublishService publishes published articles here; ArticleService consumes them.
-  rabbitmq:
-    image: rabbitmq:3-management-alpine
-    healthcheck:
-      test: rabbitmq-diagnostics check_port_connectivity
-      interval: 1s
-      timeout: 3s
-      retries: 30
+  newsletter-service:
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/newsletter_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}
     environment:
-      RABBITMQ_DEFAULT_USER: admin
-      RABBITMQ_DEFAULT_PASS: admin
+      <<: [*otel, *rabbitmq]
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8086
+      NewsletterIntervals__Intervals__0__Interval: Daily
+      NewsletterIntervals__Intervals__0__HourOfDay: "8"
+      NewsletterIntervals__Intervals__1__Interval: Weekly
+      NewsletterIntervals__Intervals__1__DayOfWeek: "6"
+      NewsletterIntervals__Intervals__1__HourOfDay: "8"
+      FeatureToggles__Toggles__0__Name: UseSubscriberService
+      FeatureToggles__Toggles__0__State: "false"
+    ports:
+      - "8086:8086"
+    deploy:
+      <<: *deploy
+      # One instance: the scheduled sends would otherwise go out once per replica.
+      replicas: 1
 
 # ──────────────────────────────────────────────────────────────────────────────
 #        Clients
 # ──────────────────────────────────────────────────────────────────────────────
 
-  happyheadlines:
-    build:
-      context: ./apps/happy-headlines-web_service/
-    image: happyheadlines/happyheadlines_web
+  journalist-web:
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/journalist-web_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}
     ports:
       - "8000:8000"
+    deploy: *deploy
 
-  happyheadlines-reader:
-    build:
-      context: ./apps/happy-headlines-web_service/
-      dockerfile: Dockerfile.reader
-    image: happyheadlines/happyheadlines_reader
+  reader-web:
+    image: ghcr.io/${IMAGE_OWNER:-pbsw-easv-ea-peter}/happyheadlines/reader-web_service:${IMAGE_TAG:?IMAGE_TAG must be set to a commit SHA}
     ports:
       - "8001:8001"
+    deploy: *deploy
 
 # =============================================================================
 #        Networks
 # =============================================================================
 
-# Fixed name (instead of <stack>_default) so monitoring/docker-compose.yaml can join it
-# with APP_NETWORK=happyheadlines-prod. Separate from dev, like the project name above.
-# attachable: Swarm overlay networks reject plain `docker compose` containers without it.
+# Same overlay network as docker-compose.infra.yaml (both files are deployed as one stack).
 networks:
   default:
     name: happyheadlines-prod
+    driver: overlay
     attachable: true

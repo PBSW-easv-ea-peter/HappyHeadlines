@@ -1,0 +1,11 @@
+# Accepted Gitleaks findings, one fingerprint per line (commit:file:rule:line).
+# Each entry suppresses exactly that finding; anything new still fails the security job.
+#
+# RabbitMQ management login admin:admin in a curl example in the test plan. These are the
+# local demo broker's default credentials, the same as in the compose files - a known
+# weakness used as a critique point in spm 12, not a leaked production secret.
+# It is in git history, so editing the file would not remove the finding.
+ca258be96852b4ef202486454fd17a2b543d5145:docs/test-plan-articleservice-subscriber.md:curl-auth-user:36
+# Same example in an earlier version of the file (feature/articleService_pub-sub). Only seen
+# when scanning all local branches; the runner scans the demo branch's history.
+2fec97ea553bf9b1cdad5bf3624aaf08d6fe1276:docs/test-plan-articleservice-subscriber.md:curl-auth-user:30

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -16,7 +17,21 @@ public static class HealthExtensions
     public const string ReadyTag = "ready";
 
     public static IHealthChecksBuilder AddHappyHealthChecks(this WebApplicationBuilder builder)
-        => builder.Services.AddHealthChecks();
+    {
+        IHealthChecksBuilder checks = builder.Services.AddHealthChecks();
+
+        // R-22: deliberately break readiness through configuration (Health__ForceUnready=true),
+        // to show the pipeline's smoke test failing and the rollback step (R-21) in action.
+        if (builder.Configuration.GetValue<bool>("Health:ForceUnready"))
+        {
+            checks.AddCheck(
+                "forced-unready",
+                () => HealthCheckResult.Unhealthy("Health:ForceUnready is set"),
+                [ReadyTag]);
+        }
+
+        return checks;
+    }
 
     public static IHealthChecksBuilder AddPostgres(
         this IHealthChecksBuilder checks,

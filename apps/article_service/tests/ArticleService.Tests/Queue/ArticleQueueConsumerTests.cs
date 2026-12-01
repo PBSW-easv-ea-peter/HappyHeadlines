@@ -2,6 +2,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using ArticleService.Cache;
+using ArticleService.Publishing;
 using ArticleService.Queue;
 using ArticleService.Repositories;
 using ArticleService.Setup;
@@ -33,18 +34,24 @@ public class ArticleQueueConsumerTests
 
     public ArticleQueueConsumerTests()
     {
-        var services = new ServiceCollection();
-        services.AddSingleton(_repository.Object);
-        services.AddSingleton(_cache.Object);
-        var scopeFactory = services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
-
         // Pass-through pipeline for EU only, so an unknown location has no pipeline -
         // same as in production, where there is one pipeline per configured shard.
         var pipelines = new ResiliencePipelineRegistry<string>();
         pipelines.TryAddBuilder(ShardResilience.PipelineKey("EU"), (_, _) => { });
 
+        // The consumer resolves the real PublishedArticleWriter per message, with mocked
+        // repository and cache - so these tests cover the write path the sync endpoint uses too.
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddOptions<ArticleWriteOptions>();
+        services.AddSingleton<ResiliencePipelineProvider<string>>(pipelines);
+        services.AddSingleton(_repository.Object);
+        services.AddSingleton(_cache.Object);
+        services.AddScoped<PublishedArticleWriter>();
+        var scopeFactory = services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
+
         _consumer = new ArticleQueueConsumer(
-            new ConnectionFactory(), scopeFactory, pipelines, NullLogger<ArticleQueueConsumer>.Instance);
+            new ConnectionFactory(), scopeFactory, NullLogger<ArticleQueueConsumer>.Instance);
     }
 
     [Fact]

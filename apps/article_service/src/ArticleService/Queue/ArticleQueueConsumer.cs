@@ -1,13 +1,10 @@
 using System.Text.Json;
-using ArticleService.Cache;
-using ArticleService.Repositories;
-using ArticleService.Setup;
+using ArticleService.Publishing;
 using Messaging.Connections;
 using Messaging.Events;
 using Messaging.Exchanges;
 using Messaging.RoutingKeys;
 using Polly.CircuitBreaker;
-using Polly.Registry;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
@@ -32,18 +29,15 @@ public class ArticleQueueConsumer : BackgroundService
 
     private readonly ConnectionFactory _connectionFactory;
     private readonly IServiceScopeFactory _scopeFactory;
-    private readonly ResiliencePipelineProvider<string> _pipelines;
     private readonly ILogger<ArticleQueueConsumer> _logger;
 
     public ArticleQueueConsumer(
         ConnectionFactory connectionFactory,
         IServiceScopeFactory scopeFactory,
-        ResiliencePipelineProvider<string> pipelines,
         ILogger<ArticleQueueConsumer> logger)
     {
         _connectionFactory = connectionFactory;
         _scopeFactory = scopeFactory;
-        _pipelines = pipelines;
         _logger = logger;
     }
 
@@ -98,33 +92,13 @@ public class ArticleQueueConsumer : BackgroundService
             var published = JsonSerializer.Deserialize<PublishedArticleEvent>(delivery.Body.Span)
                 ?? throw new JsonException("Message body was null.");
 
-            // Repositories are scoped; a BackgroundService is a singleton, so create a scope per message.
+            // The writer is scoped (repository, cache); a BackgroundService is a singleton,
+            // so create a scope per message. Same write as the sync endpoint (D9).
             await using var scope = _scopeFactory.CreateAsyncScope();
-            var repository = scope.ServiceProvider.GetRequiredService<IArticleWriteRepository>();
+            var writer = scope.ServiceProvider.GetRequiredService<PublishedArticleWriter>();
 
-            // An unknown location has no pipeline - that is a poison message, not a transient failure.
-            if (!_pipelines.TryGetPipeline(ShardResilience.PipelineKey(published.Location), out var pipeline))
-            {
-                throw new ArgumentException($"Unknown location '{published.Location}'.");
-            }
-
-            var articleId = await pipeline.ExecuteAsync(
-                async _ => await repository.CreatePublishedAsync(published));
-            if (articleId is Guid id)
-            {
-                _logger.LogInformation("Stored article for draft {DraftId} in {Location}",
-                    published.DraftId, published.Location);
-
-                // Put it on the cached front page now instead of at the next hourly refresh.
-                // Never throws - a cache failure must not requeue an article that is already stored.
-                var cache = scope.ServiceProvider.GetRequiredService<IArticleCache>();
-                await cache.RefreshArticleAsync(published.Location.ToUpperInvariant(), id);
-            }
-            else
-            {
-                _logger.LogInformation("Article for draft {DraftId} already stored - ignoring redelivery",
-                    published.DraftId);
-            }
+            // Unknown location/section throws ArgumentException - a poison message, see below.
+            await writer.StoreAsync(published);
 
             await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false);
         }

@@ -93,8 +93,17 @@ services:
 # ──────────────────────────────────────────────────────────────────────────────
 
   # PublishService publishes published articles here; ArticleService consumes them.
+  #
+  # Durable queues and persistent messages only survive if the data directory does: without
+  # the named volume, a replaced task starts empty and the queued articles - already answered
+  # with 202 Accepted - are lost. RabbitMQ keeps its data per node name, which is derived from
+  # the hostname, so the hostname is fixed too; a new task would otherwise not find the old data.
+  # A local volume only helps on one node. Across nodes it needs quorum queues or shared storage.
   rabbitmq:
     image: rabbitmq:3-management-alpine
+    hostname: rabbitmq
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
       test: rabbitmq-diagnostics check_port_connectivity
       interval: 5s
@@ -103,6 +112,13 @@ services:
     environment:
       RABBITMQ_DEFAULT_USER: admin
       RABBITMQ_DEFAULT_PASS: admin
+
+# =============================================================================
+#        Volumes
+# =============================================================================
+
+volumes:
+  rabbitmq_data:
 
 # =============================================================================
 #        Networks

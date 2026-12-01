@@ -24,12 +24,15 @@ public class PublishDraftHandlerTests
     private readonly Mock<IHttpDraftClient> _draftClient = new();
     private readonly Mock<IRabbitMqService> _rabbitMq = new();
     private readonly Mock<IProfanityClient> _profanityClient = new();
+    private readonly Mock<IArticleClient> _articleClient = new();
+    private readonly PublishModeState _publishMode = new(); // Async unless a test switches it
     private readonly PublishDraftHandler _handler;
 
     public PublishDraftHandlerTests()
     {
         _handler = new PublishDraftHandler(
-            _draftClient.Object, Mock.Of<ILogger<PublishDraftHandler>>(), _rabbitMq.Object, _profanityClient.Object);
+            _draftClient.Object, Mock.Of<ILogger<PublishDraftHandler>>(), _rabbitMq.Object, _profanityClient.Object,
+            _articleClient.Object, _publishMode);
         _draftClient.Setup(c => c.MarkPublishedAsync(DraftId)).ReturnsAsync(true);
 
         // Default: the text is clean. Profanity tests override this.
@@ -94,6 +97,93 @@ public class PublishDraftHandlerTests
 
         Assert.Equal(["queue", "mark"], calls);
     }
+
+    // ── Sync variant (R-04) ─────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task PublishAsync_Sync_StoresInArticleServiceInsteadOfQueueing()
+    {
+        _publishMode.Set(PublishMode.Sync);
+        _draftClient.Setup(c => c.GetAsync(DraftId)).ReturnsAsync(MakeDraft(DraftStatus.Approved));
+        PublishedArticleEvent? stored = null;
+        _articleClient
+            .Setup(a => a.StoreAsync(It.IsAny<PublishedArticleEvent>()))
+            .Callback((PublishedArticleEvent e) => stored = e)
+            .ReturnsAsync(ArticleStoreResult.Created);
+
+        var result = await _handler.PublishAsync(DraftId);
+
+        var created = Assert.IsType<Created<PublishDraftResponse>>(result);
+        Assert.Equal("Sync", created.Value!.Variant);
+        Assert.Equal(DraftId, stored!.DraftId);
+        _rabbitMq.Verify(r => r.PublishAsync(It.IsAny<object>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        _draftClient.Verify(c => c.MarkPublishedAsync(DraftId), Times.Once);
+    }
+
+    [Fact]
+    public async Task PublishAsync_Async_ReturnsAcceptedWithVariant()
+    {
+        _draftClient.Setup(c => c.GetAsync(DraftId)).ReturnsAsync(MakeDraft(DraftStatus.Approved));
+
+        var result = await _handler.PublishAsync(DraftId);
+
+        var accepted = Assert.IsType<Accepted<PublishDraftResponse>>(result);
+        Assert.Equal("Async", accepted.Value!.Variant);
+        _articleClient.Verify(a => a.StoreAsync(It.IsAny<PublishedArticleEvent>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task PublishAsync_Sync_AlreadyStored_StillCreated()
+    {
+        // A repeated publish of the same draft: ArticleService already has it, nothing is lost.
+        _publishMode.Set(PublishMode.Sync);
+        _draftClient.Setup(c => c.GetAsync(DraftId)).ReturnsAsync(MakeDraft(DraftStatus.Approved));
+        _articleClient.Setup(a => a.StoreAsync(It.IsAny<PublishedArticleEvent>()))
+            .ReturnsAsync(ArticleStoreResult.AlreadyStored);
+
+        var result = await _handler.PublishAsync(DraftId);
+
+        Assert.IsType<Created<PublishDraftResponse>>(result);
+    }
+
+    [Theory]
+    [MemberData(nameof(ResilienceFailures))]
+    public async Task PublishAsync_Sync_ArticleServiceDown_ThrowsAndLeavesDraftApproved(Exception failure)
+    {
+        _publishMode.Set(PublishMode.Sync);
+        _draftClient.Setup(c => c.GetAsync(DraftId)).ReturnsAsync(MakeDraft(DraftStatus.Approved));
+        _articleClient.Setup(a => a.StoreAsync(It.IsAny<PublishedArticleEvent>())).ThrowsAsync(failure);
+
+        await Assert.ThrowsAsync<InfrastructureException>(() => _handler.PublishAsync(DraftId));
+        _draftClient.Verify(c => c.MarkPublishedAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task PublishAsync_Sync_Rejected_Returns422AndLeavesDraftApproved()
+    {
+        _publishMode.Set(PublishMode.Sync);
+        _draftClient.Setup(c => c.GetAsync(DraftId)).ReturnsAsync(MakeDraft(DraftStatus.Approved));
+        _articleClient.Setup(a => a.StoreAsync(It.IsAny<PublishedArticleEvent>()))
+            .ReturnsAsync(ArticleStoreResult.Rejected);
+
+        var result = await _handler.PublishAsync(DraftId);
+
+        var problem = Assert.IsType<ProblemHttpResult>(result);
+        Assert.Equal(StatusCodes.Status422UnprocessableEntity, problem.StatusCode);
+        _draftClient.Verify(c => c.MarkPublishedAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public void PublishModeState_DefaultsToAsync_AndReturnsPreviousOnSet()
+    {
+        var state = new PublishModeState();
+
+        Assert.Equal(PublishMode.Async, state.Current);
+        Assert.Equal(PublishMode.Async, state.Set(PublishMode.Sync));
+        Assert.Equal(PublishMode.Sync, state.Current);
+    }
+
+    // ────────────────────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task PublishAsync_UnknownDraft_ReturnsNotFound()

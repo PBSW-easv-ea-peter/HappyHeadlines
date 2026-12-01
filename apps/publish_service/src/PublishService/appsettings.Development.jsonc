@@ -31,6 +31,11 @@
     "BaseUrl": "http://localhost:8081"
   },
 
+  "ArticleService": {
+    //"BaseUrl": "http://articleservice:8080",
+    "BaseUrl": "http://localhost:8080"
+  },
+
   "OpenTelemetry": {
     //    "Endpoint": "http://otel-collector:4318"
     "Endpoint": "http://localhost:4318"

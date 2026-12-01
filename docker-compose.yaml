@@ -60,6 +60,7 @@ services:
       ArticleShards__GO: Host=articledb-global;Port=5432;Database=articles;Username=postgres
       POSTGRES_DB_PWD: Postgres1234
       Cache__RedisConnection: article-cache:6379
+      ArticleWrite__DelayMs: "0"
       JournalistWeb__BaseUrl: http://localhost:8000
       ReaderWeb__BaseUrl: http://localhost:8001
     ports:
@@ -137,6 +138,7 @@ services:
       ASPNETCORE_URLS: http://+:8084
       DraftService__BaseUrl: http://draftservice:8083
       ProfanityService__BaseUrl: http://profanityservice:8081
+      ArticleService__BaseUrl: http://articleservice:8080
       WebApp__BaseUrl: http://localhost:8000
     ports:
       - "8084:8084"

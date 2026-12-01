@@ -1,4 +1,5 @@
 using ArticleService.Cache;
+using ArticleService.Publishing;
 using ArticleService.Queue;
 using ArticleService.Repositories;
 using ArticleService.Seeding;
@@ -71,6 +72,11 @@ builder.Services.AddSingleton(new ConnectionFactory
 });
 
 builder.Services.AddHostedService<ArticleQueueConsumer>();
+
+// One write path for both publish variants: the queue consumer and the sync endpoint (D9).
+// ArticleWrite:DelayMs adds artificial write latency for the load test (R-08), default 0.
+builder.Services.Configure<ArticleWriteOptions>(builder.Configuration.GetSection(ArticleWriteOptions.Section));
+builder.Services.AddScoped<PublishedArticleWriter>();
 
 // Health (R-01). Degraded instead of Unhealthy: with one shard or RabbitMQ down the service
 // still serves the other regions, and published articles wait in the queue.

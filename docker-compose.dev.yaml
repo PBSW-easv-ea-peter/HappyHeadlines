@@ -254,6 +254,8 @@ services:
       # ArticleShardResolver replaces the password with this value. Program.cs sets it for
       # Development too, but only after configuration has been read, so it arrives as null.
       POSTGRES_DB_PWD: Postgres1234
+      # R-08: artificial write latency for the load test, e.g. ARTICLE_WRITE_DELAY_MS=50. Default 0.
+      ArticleWrite__DelayMs: ${ARTICLE_WRITE_DELAY_MS:-0}
     ports:
       - "8080:8080"
     depends_on:
@@ -411,6 +413,8 @@ services:
       RabbitMQ__HostName: rabbitmq
       DraftService__BaseUrl: http://draftservice:8083
       ProfanityService__BaseUrl: http://profanityservice:8081
+      # Sync publish variant (R-04)
+      ArticleService__BaseUrl: http://articleservice:8080
       OpenTelemetry__Endpoint: http://otel-collector:4318
     ports:
       - "8084:8084"

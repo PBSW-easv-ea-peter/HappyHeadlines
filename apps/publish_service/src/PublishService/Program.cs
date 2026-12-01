@@ -30,9 +30,12 @@ builder.ConfigureCors();
 builder.AddLocalServices();
 builder.Services.AddEndpoints(typeof(Program).Assembly);
 
-// Health (R-01): publishing goes through RabbitMQ, so without it the service is Unhealthy.
-// DraftService and ProfanityService are left out - checking them would cascade their failures.
-builder.AddHappyHealthChecks().AddRabbitMq();
+// Health (R-01): RabbitMQ down is Degraded, not Unhealthy - the sync variant still publishes
+// without it, and a restart would not bring the broker back but would reset the in-memory
+// publish mode to Async. Readiness deliberately doesn't depend on the mode.
+// DraftService, ProfanityService and ArticleService are left out - checking them would
+// cascade their failures into this service.
+builder.AddHappyHealthChecks().AddRabbitMq(failureStatus: Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Degraded);
 
 var app = builder.Build();
 

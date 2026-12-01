@@ -34,6 +34,18 @@ public static class ServiceRegistration
                 client.Timeout = OverallTimeout;
             })
             .AddDependencyResilience("ProfanityService");
+
+        // Sync publish variant (R-04): ArticleService is called directly. The flag that picks
+        // the variant is a singleton held in memory (R-05, D1).
+        builder.Services.AddSingleton<PublishModeState>();
+        builder.Services
+            .AddHttpClient<IArticleClient, HttpArticleClient>(client =>
+            {
+                client.BaseAddress = new Uri(builder.Configuration["ArticleService:BaseUrl"]
+                    ?? throw new InvalidOperationException("ArticleService:BaseUrl is not configured."));
+                client.Timeout = OverallTimeout;
+            })
+            .AddDependencyResilience("ArticleService");
     }
 
     // HttpClient.Timeout covers all attempts together, so it only backstops the pipeline.

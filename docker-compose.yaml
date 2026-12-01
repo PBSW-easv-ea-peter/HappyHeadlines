@@ -61,6 +61,8 @@ services:
       POSTGRES_DB_PWD: Postgres1234
       Cache__RedisConnection: article-cache:6379
       ArticleWrite__DelayMs: "0"
+      # R-22 demo: deliberately break readiness to test the pipeline's rollback. Revert after.
+      Health__ForceUnready: "true"
       JournalistWeb__BaseUrl: http://localhost:8000
       ReaderWeb__BaseUrl: http://localhost:8001
     ports:

@@ -99,7 +99,7 @@ jobs:
       - name: Build
         run: docker build -t "$IMAGE" -f "${{ matrix.dockerfile }}" "${{ matrix.context }}"
       - name: Trivy scan (report only, R-17)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ env.IMAGE }}
           severity: HIGH,CRITICAL

@@ -15,4 +15,7 @@ RUN dotnet publish "draft_service/src/DraftService/DraftService.csproj" -c Relea
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS final
 WORKDIR /app
 COPY --from=build /app .
+# Chiseled image: no shell or curl, so the app probes itself (HealthProbe, R-02/D5).
+# Exec form is required without a shell. 15 s keeps the cost of a new .NET process low.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 CMD ["dotnet", "DraftService.dll", "--healthcheck"]
 ENTRYPOINT ["dotnet", "DraftService.dll"] 

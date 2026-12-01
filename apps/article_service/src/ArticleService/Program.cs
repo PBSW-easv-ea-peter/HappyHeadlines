@@ -5,14 +5,19 @@ using ArticleService.Seeding;
 using ArticleService.Setup;
 using ArticleService.Sharding;
 using HappyHeadlines.Observability;
+using Messaging.Health;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using RabbitMQ.Client;
+
+// Container HEALTHCHECK (--healthcheck) exits here, before a second host is built.
+HealthProbe.ExitIfRequested(args);
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Shared location list (apps/shared/locations.json), copied next to the dll by the csproj.
 // Resolved from the output folder, not the content root, so it works with both `dotnet run` and in the container.
 builder.Configuration.AddJsonFile(
-    Path.Combine(AppContext.BaseDirectory, "locations.json"), optional: false, reloadOnChange: true);
+    Path.Combine(AppContext.BaseDirectory, "locations.json"), optional: false, reloadOnChange: false);
 
 // Set password for Article Database
 if (builder.Environment.IsProduction())
@@ -67,6 +72,19 @@ builder.Services.AddSingleton(new ConnectionFactory
 
 builder.Services.AddHostedService<ArticleQueueConsumer>();
 
+// Health (R-01). Degraded instead of Unhealthy: with one shard or RabbitMQ down the service
+// still serves the other regions, and published articles wait in the queue.
+var health = builder.AddHappyHealthChecks();
+foreach (var shard in builder.Configuration.GetSection("ArticleShards").GetChildren())
+{
+    string location = shard.Key;
+    health.AddPostgres(
+        $"articledb-{location.ToLowerInvariant()}",
+        sp => sp.GetRequiredService<IArticleShardResolver>().GetConnectionString(location),
+        HealthStatus.Degraded);
+}
+health.AddRabbitMq(failureStatus: HealthStatus.Degraded);
+
 // CORS policies
 var webAppBaseUrl = builder.Configuration["JournalistWeb:BaseUrl"]
     ?? throw new InvalidOperationException("JournalistWeb:BaseUrl is not configured.");
@@ -106,5 +124,6 @@ string policy = app.Environment.IsDevelopment()
 app.UseCors(policy);
 
 app.MapControllers();
+app.MapHappyHealthEndpoints();
 
 app.Run();

@@ -2,6 +2,9 @@ using HappyHeadlines.Observability;
 using ProfanityService.Checking;
 using ProfanityService.Repositories;
 
+// Container HEALTHCHECK (--healthcheck) exits here, before a second host is built.
+HealthProbe.ExitIfRequested(args);
+
 var builder = WebApplication.CreateBuilder(args);
 
 // OpenAPI
@@ -31,6 +34,17 @@ builder.Services.AddControllers();
 builder.Services.AddScoped<IProfanityRepository, ProfanityRepository>();
 builder.Services.AddScoped<IProfanityChecker, ProfanityChecker>();
 
+// Health (R-01): without its database the service can do nothing, so Unhealthy.
+builder.AddHappyHealthChecks()
+    .AddPostgres("profanitydb", sp =>
+    {
+        var config = sp.GetRequiredService<IConfiguration>();
+        return new Npgsql.NpgsqlConnectionStringBuilder(config.GetConnectionString("ProfanityDatabase"))
+        {
+            Password = config["POSTGRES_DB_PWD"]
+        }.ConnectionString;
+    });
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -42,5 +56,6 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapControllers();
+app.MapHappyHealthEndpoints();
 
 app.Run();

@@ -5,6 +5,9 @@ using HappyHeadlines.Observability;
 using Microsoft.Extensions.Http.Resilience;
 using Polly;
 
+// Container HEALTHCHECK (--healthcheck) exits here, before a second host is built.
+HealthProbe.ExitIfRequested(args);
+
 var builder = WebApplication.CreateBuilder(args);
 
 // OpenAPI
@@ -115,6 +118,17 @@ builder.Services
         pipeline.AddTimeout(TimeSpan.FromSeconds(2));
     });
 
+// Health (R-01): without its database the service can do nothing, so Unhealthy.
+builder.AddHappyHealthChecks()
+    .AddPostgres("draftdb", sp =>
+    {
+        var config = sp.GetRequiredService<IConfiguration>();
+        return new Npgsql.NpgsqlConnectionStringBuilder(config.GetConnectionString("DraftDatabase"))
+        {
+            Password = config["POSTGRES_DB_PWD"]
+        }.ConnectionString;
+    });
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -128,5 +142,6 @@ if (app.Environment.IsDevelopment())
 app.UseCors("AllowWebApp");
 
 app.MapControllers();
+app.MapHappyHealthEndpoints();
 
 app.Run();

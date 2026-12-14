@@ -1,0 +1,51 @@
+/* Fonts from the pptx theme (Aptos). Dark background #181a1b with light text. */
+:root {
+  --r-main-font: 'Aptos', 'Segoe UI', 'Inter', system-ui, sans-serif;
+  --r-heading-font: 'Aptos Display', 'Aptos', 'Segoe UI', 'Inter', system-ui, sans-serif;
+  --r-main-font-size: 28px;
+  --r-background-color: #181a1b;
+  --r-main-color: #e8e6e3;
+  --r-heading-color: #e8e6e3;
+  --r-heading-text-transform: none;
+  --r-heading-font-weight: 400;
+  --r-heading1-size: 3.2em;
+  --r-heading2-size: 1.6em;
+  --r-link-color: #4fa8d0;
+  --accent: #4fa8d0;
+  --muted: #a8a8a8;
+  --card-bg: #24272a;
+}
+
+.reveal .slides section { text-align: left; }
+.reveal h2 { margin-bottom: 0.8em; }
+.reveal ul { margin-left: 1.1em; }
+.reveal li { margin-bottom: 0.5em; }
+.reveal img { margin: 0; }
+
+/* Title slide */
+.reveal section.title-slide { text-align: center; }
+.reveal section.title-slide h1 { margin-bottom: 0.4em; }
+.reveal section.title-slide p { font-size: 1.1em; margin: 0.2em 0; }
+
+/* Text left, image right (slides 2-5) */
+.two-col { display: grid; grid-template-columns: 1fr 1.45fr; gap: 40px; align-items: center; }
+.two-col.even { grid-template-columns: 1fr 1fr; }
+.two-col .r-stack img { width: 100%; height: auto; max-height: 520px; object-fit: contain; }
+
+/* Wide image above text (slide 6) */
+.wide .r-stack img { width: 100%; height: auto; }
+.wide hr { border: 0; border-top: 1px solid #3a3d40; margin: 18px 0; }
+.wide ul { font-size: 0.85em; }
+
+/* Cards (slide 7) */
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+.card { background: var(--card-bg); border-radius: 12px; padding: 20px 22px; min-height: 280px; box-sizing: border-box; }
+.card img { width: 53px; height: 53px; display: block; margin-bottom: 10px; }
+.card h3 { color: var(--accent); font-size: 0.72em; font-weight: 700; margin: 0 0 4px; font-family: var(--r-main-font); }
+.card .sub { color: var(--muted); font-size: 0.57em; margin: 0 0 10px; }
+.card ul { font-size: 0.64em; margin-left: 1em; }
+.card li { margin-bottom: 0.3em; }
+.footnote { font-size: 0.64em; margin-top: 28px; }
+
+/* The diagram PNGs have a white background: round their corners so they sit as cards on the dark slide */
+.r-stack img { border-radius: 12px; }

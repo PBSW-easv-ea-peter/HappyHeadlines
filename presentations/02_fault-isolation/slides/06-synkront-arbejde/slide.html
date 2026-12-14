@@ -1,0 +1,20 @@
+<section class="wide">
+  <h2>Synkront arbejde på tværs af swimlanes er no-go</h2>
+  <div class="r-stack">
+    <img src="slides/06-synkront-arbejde/image10.png" alt="Request-flow, trin 1">
+    <img class="fragment" src="slides/06-synkront-arbejde/image11.png" alt="Request-flow, trin 2">
+    <img class="fragment" src="slides/06-synkront-arbejde/image12.png" alt="Request-flow, trin 3">
+    <img class="fragment" src="slides/06-synkront-arbejde/image13.png" alt="Request, retry, circuit breaker og fallback">
+  </div>
+  <hr>
+  <ul>
+    <li><strong>Fire and Forget:</strong> gør det her, og hvis ikke, er det også okay</li>
+    <li><strong>Fire and Hope:</strong> giv mig svar, men jeg kan klare mig uden</li>
+    <li><strong>Design to be disabled:</strong> funktionen kan slås fra, uden at resten fejler</li>
+  </ul>
+  <aside class="notes">
+    <p>Hvorfor: én langsom swimlane kan hurtigt sinke en anden.<br>
+    FaF: Search kan sige til Analytics, hvad der er søgt på.<br>
+    FaH: Spørg en cash. Recommodations til en search.</p>
+  </aside>
+</section>

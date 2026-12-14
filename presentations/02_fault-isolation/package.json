@@ -1,0 +1,14 @@
+{
+  "name": "fault-isolation",
+  "private": true,
+  "description": "DSL eksamen, spørgsmål 2: Fault Isolation (reveal.js)",
+  "scripts": {
+    "start": "serve -l 8000 ."
+  },
+  "dependencies": {
+    "reveal.js": "^6.0.2"
+  },
+  "devDependencies": {
+    "serve": "^14.2.8"
+  }
+}
